@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hantaman Angin Malam Kandaskan KMP Tribuana 1</title>
+    
+    <!-- Google Fonts: Montserrat (Body) & Merriweather (Display/Editorial Quotes) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet.js CSS & JS (Open-source map without API keys) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Montserrat', 'sans-serif'],
+                        serif: ['Merriweather', 'serif'],
+                    },
+                    colors: {
+                        ocean: {
+                            950: '#040d14',
+                            900: '#071724',
+                            800: '#0c2438',
+                            700: '#133652',
+                        },
+                        amberalert: '#d97706',
+                        crimsonalert: '#dc2626',
+                        paper: '#f8fafc',
+                        ink: '#0f172a',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Typography & Reading Comfort */
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            line-height: 1.75;
+            overflow-x: hidden;
+        }
+
+        .editorial-column {
+            max-width: 68ch;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        /* Progress Bar */
+        #reading-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 3px;
+            background: linear-gradient(90deg, #0ea5e9, #f59e0b);
+            z-index: 9999;
+            width: 0%;
+            transition: width 0.1s ease-out;
+        }
+
+        /* Hero Subtle Wave Motion */
+        @keyframes drift {
+            0% { transform: translateX(0) translateY(0); }
+            50% { transform: translateX(-18px) translateY(6px); }
+            100% { transform: translateX(0) translateY(0); }
+        }
+        .wave-drift {
+            animation: drift 14s ease-in-out infinite;
+        }
+        .wave-drift-slow {
+            animation: drift 22s ease-in-out infinite reverse;
+        }
+
+        /* Scrollytelling Map Layout */
+        .scrolly-container {
+            position: relative;
+            width: 100%;
+        }
+
+        .scrolly-sticky {
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            width: 100%;
+            z-index: 1;
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+            background-color: #071724;
+        }
+
+        .scrolly-steps {
+            position: relative;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .step-card {
+            pointer-events: auto;
+            min-height: 85vh;
+            display: flex;
+            align-items: center;
+            padding: 1.5rem;
+        }
+
+        .step-content {
+            background: rgba(7, 23, 36, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #f1f5f9;
+            max-width: 440px;
+            border-radius: 0.75rem;
+            padding: 1.75rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+            transition: transform 0.35s ease, border-color 0.35s ease, opacity 0.35s ease;
+            opacity: 0.55;
+        }
+
+        .step-card.is-active .step-content {
+            opacity: 1;
+            border-color: rgba(245, 158, 11, 0.75);
+            transform: translateY(-4px);
+        }
+
+        /* Custom Leaflet Marker Pulse */
+        .pulse-marker {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #f59e0b;
+            border: 3px solid #fff;
+            box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+            animation: markerPulse 2s infinite;
+        }
+        .pulse-marker.danger {
+            background: #ef4444;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            animation: markerPulseDanger 1.8s infinite;
+        }
+        .pulse-marker.safe {
+            background: #10b981;
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+        }
+
+        @keyframes markerPulse {
+            0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75); }
+            70% { box-shadow: 0 0 0 18px rgba(245, 158, 11, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        @keyframes markerPulseDanger {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.85); }
+            70% { box-shadow: 0 0 0 22px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        /* Interactive Bar Chart Transitions */
+        .bar-fill {
+            transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, opacity 0.25s ease;
+        }
+    </style>
+</head>
+<body class="bg-paper text-ink antialiased">
+    <!-- Reading Progress Bar -->
+    <div id="reading-progress"></div>
+
+    <!-- Floating Interactive Tooltip for Bar Chart -->
+    <div id="chart-tooltip" class="fixed z-[9998] pointer-events-none opacity-0 transition-opacity duration-150 bg-slate-950/95 text-slate-100 border border-slate-700 rounded-xl px-4 py-3 shadow-2xl max-w-[270px] text-xs leading-relaxed">
+        <div id="tooltip-title" class="font-bold text-amber-400 mb-1"></div>
+        <div id="tooltip-body" class="text-slate-300"></div>
+    </div>
+
+    <!-- HERO COVER: Menyesuaikan gaya detikSumbagsel & responsif mobile/desktop -->
+    <header class="relative w-full min-h-[100svh] flex flex-col items-center justify-between overflow-hidden bg-ocean-950 text-white pt-10 pb-8 px-4 sm:px-6">
+        <!-- Custom SVG Night Sea & Wind Motion Background -->
+        <svg class="absolute inset-0 w-full h-full object-cover opacity-35 pointer-events-none" viewBox="0 0 1440 800" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <linearGradient id="seaGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#040d14"/>
+                    <stop offset="65%" stop-color="#0c2438"/>
+                    <stop offset="100%" stop-color="#133652"/>
+                </linearGradient>
+                <linearGradient id="windLine" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+                    <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+                </linearGradient>
+            </defs>
+            <rect width="1440" height="800" fill="url(#seaGrad)" />
+            <!-- Wind streaks -->
+            <path d="M-100 180 Q 360 150 720 190 T 1540 160" stroke="url(#windLine)" stroke-width="2" fill="none" class="wave-drift" />
+            <path d="M-100 260 Q 400 220 820 270 T 1540 230" stroke="url(#windLine)" stroke-width="1.5" fill="none" class="wave-drift-slow" />
+            <!-- Stylized waves -->
+            <path d="M0 540 Q 240 500 480 540 T 960 540 T 1440 540 L 1440 800 L 0 800 Z" fill="#071724" opacity="0.65" class="wave-drift" />
+            <path d="M0 610 Q 320 570 640 610 T 1280 610 T 1600 610 L 1600 800 L 0 800 Z" fill="#0a2033" opacity="0.85" class="wave-drift-slow" />
+            <!-- Stylized Ferry Silhouette tilted slightly on reef -->
+            <g transform="translate(880, 470) rotate(-3)">
+                <path d="M0 55 L18 22 L190 22 L235 45 L220 65 L10 65 Z" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+                <rect x="35" y="4" width="135" height="18" rx="2" fill="#0f172a" stroke="#475569" stroke-width="1"/>
+                <rect x="46" y="9" width="14" height="6" fill="#fbbf24" opacity="0.8"/>
+                <rect x="70" y="9" width="14" height="6" fill="#fbbf24" opacity="0.7"/>
+                <rect x="94" y="9" width="14" height="6" fill="#fbbf24" opacity="0.9"/>
+                <rect x="118" y="9" width="14" height="6" fill="#fbbf24" opacity="0.6"/>
+                <rect x="142" y="9" width="14" height="6" fill="#fbbf24" opacity="0.85"/>
+                <circle cx="215" cy="40" r="3" fill="#ef4444" />
+            </g>
+        </svg>
+
+        <!-- Gradient overlay for crisp contrast -->
+        <div class="absolute inset-0 bg-gradient-to-b from-ocean-950/70 via-ocean-950/50 to-ocean-950/90"></div>
+
+        <!-- Top Brand Wordmark -->
+        <div class="relative z-10 w-full text-center pt-2">
+            <div class="font-sans font-extrabold text-xl sm:text-2xl md:text-3xl tracking-tight text-white drop-shadow-md">
+                detikSumbagsel
+            </div>
+        </div>
+
+        <!-- Center Headline & Glass Summary Card -->
+        <div class="relative z-10 w-full max-w-4xl mx-auto text-center my-8 sm:my-10 flex flex-col items-center">
+            <h1 class="font-sans font-extrabold text-3xl sm:text-5xl md:text-6xl leading-[1.12] tracking-tight text-white drop-shadow-lg mb-6 sm:mb-8 max-w-3xl">
+                Hantaman Angin Malam Kandaskan KMP Tribuana 1
+            </h1>
+
+            <!-- Dark Glass Summary Box -->
+            <div class="w-full max-w-2xl bg-slate-900/75 backdrop-blur-md border border-white/15 rounded-2xl px-5 py-5 sm:px-8 sm:py-6 shadow-2xl mb-7 sm:mb-8">
+                <p class="text-slate-100 text-sm sm:text-base md:text-lg font-medium leading-relaxed">
+                    Suasana penyeberangan di Perairan Bakauheni berubah mencekam ketika kapal feri pembawa 718 jiwa terseret angin kencang dan gelombang tinggi hingga terdampar di atas terumbu karang Pulau Kelapa.
+                </p>
+            </div>
+
+            <!-- Special Report Label & Team Pill -->
+            <div class="flex flex-col items-center gap-3">
+                <div class="text-amber-400 font-bold text-xs sm:text-sm tracking-[0.28em] uppercase">
+                    Liputan Khusus
+                </div>
+                <div class="px-6 py-2 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white text-sm sm:text-base font-medium shadow-md">
+                    Tim detikSumbagsel
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Scroll Prompt & Disclaimer Box -->
+        <div class="relative z-10 w-full max-w-2xl mx-auto flex flex-col items-center gap-4">
+            <a href="#awal-kronologi" class="group flex flex-col items-center gap-1.5 text-white/90 hover:text-amber-400 transition-colors">
+                <svg class="w-6 h-6 animate-bounce" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+                <span class="text-[11px] sm:text-xs font-bold tracking-[0.22em] uppercase">
+                    Gulir Untuk Membaca
+                </span>
+            </a>
+
+            <div class="w-full bg-slate-950/75 backdrop-blur-sm border border-white/10 rounded-xl px-4 py-2.5 text-left sm:text-center">
+                <p class="text-[11px] sm:text-xs text-slate-300 leading-snug">
+                    Ilustrasi: KMP Tribuana 1 di Perairan Bakauheni. Visualisasi dan peta dalam laporan ini bersifat skematis.
+                </p>
+            </div>
+        </div>
+    </header>
+
+    <!-- OPENING KEY METRICS STRIP -->
+    <section class="bg-ocean-900 border-y border-slate-800 text-white py-8 px-6">
+        <div class="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+            <div class="p-2">
+                <div class="text-2xl sm:text-3xl font-extrabold text-amber-400" data-count="718">718</div>
+                <div class="text-xs sm:text-sm text-slate-300 mt-1">Total Jiwa di Atas Kapal</div>
+            </div>
+            <div class="p-2">
+                <div class="text-2xl sm:text-3xl font-extrabold text-sky-400">00.30 WIB</div>
+                <div class="text-xs sm:text-sm text-slate-300 mt-1">Lepas Sandar Dermaga 4</div>
+            </div>
+            <div class="p-2">
+                <div class="text-2xl sm:text-3xl font-extrabold text-rose-400">7 Jam 43 Menit</div>
+                <div class="text-xs sm:text-sm text-slate-300 mt-1">Durasi Hingga Sandar Kembali</div>
+            </div>
+            <div class="p-2">
+                <div class="text-2xl sm:text-3xl font-extrabold text-emerald-400">100%</div>
+                <div class="text-xs sm:text-sm text-slate-300 mt-1">Penumpang &amp; Awak Selamat</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- OPENING NARRATIVE -->
+    <main id="awal-kronologi" class="bg-paper">
+        <article class="px-6 sm:px-8 py-16 sm:py-20 editorial-column text-[17px] sm:text-[18px] text-slate-800">
+            <p class="mb-6">
+                <span class="float-left font-serif text-5xl sm:text-6xl font-bold leading-none pr-3 pt-1 text-ocean-900">S</span>uasana penyeberangan di Perairan Bakauheni berubah mencekam ketika KMP Tribuana 1 yang membawa 718 jiwa tiba-tiba terseret angin kencang dan gelombang tinggi. Kapal feri yang tengah berlayar menuju Pelabuhan Merak, Banten, terdorong keluar dari jalur pelayaran hingga terdampar di atas terumbu karang perairan Pulau Kelapa, bertahan di depan Dermaga 3 Pelabuhan Bakauheni, Kabupaten Lampung Selatan.
+            </p>
+            <p class="mb-6">
+                Peristiwa tersebut bermula pada Minggu (27/12/2026) dini hari sekitar pukul 00.30 WIB. KMP Tribuana 1 baru saja lepas sandar dari Dermaga 4 Pelabuhan Bakauheni.
+            </p>
+            <p class="mb-6">
+                Namun, tak lama setelah bertolak, cuaca buruk tiba-tiba menerjang perairan. Hembusan angin kencang yang disertai ombak tinggi membuat manuver kapal tak terkendali hingga terbawa arus karang yang melintas di sekitar Pulau Kelapa.
+            </p>
+            <p class="mb-0">
+                Panggilan darurat diterima oleh Kantor Basarnas Lampung sekitar pukul 00.40 WIB (RIB) 02 Lampung dan berhasil tiba di titik lokasi pada pukul 05.58 WIB untuk menyatukan situasi serta berkoordinasi langsung dengan kapal awak.
+            </p>
+
+            <!-- Foto 1: KMP Tribuana I yang kandas -->
+            <figure class="my-10">
+                <img
+                    src="KMP tribuana I yang kandas di Pelabuhan Bakauheni (Foto Istimewa).jpg"
+                    alt="KMP Tribuana I yang kandas di Pelabuhan Bakauheni"
+                    class="w-full h-auto rounded-xl shadow-lg border border-slate-200 object-cover"
+                    onerror="this.onerror=null;this.src='https://placehold.co/1200x675/0c2438/f8fafc?text=KMP+Tribuana+I+Kandas+di+Bakauheni';"
+                />
+                <figcaption class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    KMP Tribuana I yang kandas di perairan Pulau Kelapa, Pelabuhan Bakauheni. <span class="text-slate-500">(Foto: Istimewa)</span>
+                </figcaption>
+            </figure>
+        </article>
+
+        <!-- SCROLLYTELLING MAP SECTION (Dedicated Map & Satellite Imagery Scrollytelling) -->
+        <section id="peta-scrolly" class="scrolly-container bg-ocean-950">
+            <!-- Sticky Map Canvas -->
+            <div class="scrolly-sticky">
+                <div id="map"></div>
+
+                <!-- Map Layer Switcher & Controls Overlay -->
+                <div class="absolute top-4 right-4 z-[500] flex flex-wrap gap-2">
+                    <button id="btn-layer-sat" type="button" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 shadow-lg transition-colors">
+                        Citra Satelit
+                    </button>
+                    <button id="btn-layer-osm" type="button" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900/85 text-slate-100 border border-slate-600 hover:bg-slate-800 shadow-lg transition-colors">
+                        Peta Dasar
+                    </button>
+                </div>
+
+                <!-- Fallback indicator if tiles fail -->
+                <div id="map-fallback-note" class="hidden absolute bottom-4 left-4 z-[500] bg-slate-900/90 text-slate-200 text-xs px-3 py-2 rounded-lg border border-slate-700 max-w-xs">
+                    Menampilkan skema navigasi lokal karena jaringan citra satelit sedang terbatas.
+                </div>
+            </div>
+
+            <!-- Scrolling Narrative Steps -->
+            <div class="scrolly-steps max-w-6xl mx-auto">
+                <div class="step-card is-active" data-step="0">
+                    <div class="step-content">
+                        <div class="text-amber-400 font-bold text-lg mb-1">00.30 WIB</div>
+                        <h3 class="font-serif text-xl font-bold text-white mb-3">Lepas Sandar dari Dermaga 4</h3>
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                            KMP Tribuana 1 bertolak dari Dermaga 4 Pelabuhan Bakauheni menuju Pelabuhan Merak, Banten, membawa 718 jiwa di atas kapal.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="step-card" data-step="1">
+                    <div class="step-content">
+                        <div class="text-amber-400 font-bold text-lg mb-1">00.40 WIB</div>
+                        <h3 class="font-serif text-xl font-bold text-white mb-3">Angin Kencang &amp; Panggilan Darurat</h3>
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                            Cuaca buruk menerjang. Angin kencang dan ombak tinggi membuat manuver kapal tak terkendali. Panggilan darurat diterima Kantor Basarnas Lampung.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="step-card" data-step="2">
+                    <div class="step-content">
+                        <div class="text-rose-400 font-bold text-lg mb-1">Kandas</div>
+                        <h3 class="font-serif text-xl font-bold text-white mb-3">Terdampar di Pulau Kelapa</h3>
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                            Kapal terdorong keluar alur pelayaran dan kandas di atas terumbu karang perairan Pulau Kelapa, bertahan di depan Dermaga 3 Pelabuhan Bakauheni.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="step-card" data-step="3">
+                    <div class="step-content">
+                        <div class="text-sky-400 font-bold text-lg mb-1">05.58 WIB</div>
+                        <h3 class="font-serif text-xl font-bold text-white mb-3">Tim SAR Tiba di Titik Lokasi</h3>
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                            Tim RIB 02 Lampung tiba untuk menyatukan situasi serta berkoordinasi langsung dengan awak kapal. Kapal tunda PT SMA sempat dikerahkan namun belum berhasil menarik badan kapal.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="step-card" data-step="4">
+                    <div class="step-content">
+                        <div class="text-emerald-400 font-bold text-lg mb-1">07.13 – 08.13 WIB</div>
+                        <h3 class="font-serif text-xl font-bold text-white mb-3">Manuver Mundur Mandiri &amp; Sandar Aman</h3>
+                        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+                            Pada pukul 07.13 WIB, awak mengambil tindakan taktis dengan manuver mundur secara mandiri hingga lepas dari jepitan karang, lalu sandar aman di Dermaga 4 pukul 08.13 WIB.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: PROSES KELUARNYA AWAL -->
+        <article class="px-6 sm:px-8 py-16 sm:py-20 editorial-column text-[17px] sm:text-[18px] text-slate-800">
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ocean-900 mb-6 leading-snug">
+                Proses Keluarnya Awal Sempat Mengalami Kendala
+            </h2>
+
+            <p class="mb-6">
+                Kapal tunda milik PT SMA yang dikerahkan oleh KSOP Bakauheni bersama PT ASDP Indonesia Ferry belum berhasil menarik badan kapal feri tersebut.
+            </p>
+
+            <!-- Foto 2: Petugas Basarnas memantau KMP Tribuana I -->
+            <figure class="my-10">
+                <img
+                    src="Petugas memantau KMP Tribuana I yang kandas di Pelabuhan Bakauheni (Foto IstimewaBasarnas Lampung.jpg"
+                    alt="Petugas Basarnas memantau KMP Tribuana I yang kandas di Pelabuhan Bakauheni"
+                    class="w-full h-auto rounded-xl shadow-lg border border-slate-200 object-cover"
+                    onerror="this.onerror=null;this.src='https://placehold.co/1200x675/0c2438/f8fafc?text=Petugas+Memantau+KMP+Tribuana+I';"
+                />
+                <figcaption class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Petugas memantau kondisi KMP Tribuana I yang kandas di Pelabuhan Bakauheni dari atas perahu karet. <span class="text-slate-500">(Foto: Istimewa/Basarnas Lampung)</span>
+                </figcaption>
+            </figure>
+                    "Setelah keluar dari Dermaga 4, tiba-tiba terjadi cuaca buruk angin kencang dan gelombang tinggi, sehingga kapal feri Tribuana 1 mengalami kandas di Pulau Kelapa. Sementara itu untuk seluruh penumpang masih dilakukan koordinasi, apakah akan dievakuasi atau disuplai logistik sambil menunggu air pasang untuk proses penarikan kembali,"
+                </p>
+                <footer class="font-sans not-italic text-sm font-semibold text-slate-600">
+                    — Marsekal Madya TNI Mohammad Syafii, Kepala Basarnas
+                </footer>
+            </blockquote>
+
+            <p class="mb-6">
+                Di tengah upaya untuk meyakinkan, titik terang muncul pada pukul 07.13 WIB, awak KMP Tribuana 1 mengambil tindakan taktis dengan melakukan manuver mundur secara mandiri hingga akhirnya badan kapal berhasil terlepas dari jepitan karang.
+            </p>
+            <p class="mb-0">
+                Kapal kemudian bergerak perlahan kembali menuju dermaga dan berhasil sandar dengan aman di Dermaga 4 Pelabuhan Bakauheni pada pukul 08.13 WIB.
+            </p>
+        </article>
+
+        <!-- INTERACTIVE DATA VISUALIZATION: BAR CHARTS (NON-SCROLLYTELLING) -->
+        <section class="bg-slate-900 text-white py-16 px-6 sm:px-8 border-y border-slate-800">
+            <div class="max-w-4xl mx-auto">
+                <h2 class="font-serif text-2xl sm:text-3xl font-bold text-white mb-3">
+                    Rekapitulasi Data &amp; Durasi Penanganan
+                </h2>
+                <p class="text-slate-300 text-sm sm:text-base mb-8">
+                    Pilih tampilan untuk mengeksplorasi perbandingan durasi tiap fase kejadian maupun rincian data jiwa yang tercatat di atas KMP Tribuana 1. Arahkan kursor atau sentuh batang grafik untuk melihat detail.
+                </p>
+
+                <!-- Toggle Buttons -->
+                <div class="inline-flex rounded-lg bg-slate-800 p-1 mb-8 border border-slate-700" role="tablist">
+                    <button id="tab-durasi" type="button" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-md bg-amber-500 text-slate-950 transition-colors">
+                        Durasi Fase (Menit)
+                    </button>
+                    <button id="tab-jiwa" type="button" class="px-4 py-2 text-xs sm:text-sm font-semibold rounded-md text-slate-300 hover:text-white transition-colors">
+                        Sebaran Jiwa (Orang)
+                    </button>
+                </div>
+
+                <!-- Dynamic Horizontal Bar Chart Container -->
+                <div id="bar-chart-area" class="space-y-5 bg-slate-950/60 border border-slate-800 rounded-xl p-6 sm:p-8">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION: RATUSAN PENUMPANG SELAMAT & POLISI -->
+        <article class="px-6 sm:px-8 py-16 sm:py-20 editorial-column text-[17px] sm:text-[18px] text-slate-800">
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ocean-900 mb-6 leading-snug">
+                Ratusan Penumpang dan Awak Kapal Selamat
+            </h2>
+            <p class="mb-6">
+                Kepala Kantor Basarnas Lampung Deden Ridwansah memastikan seluruh penumpang dan awak kapal selamat. Kata dia, total ada 718 orang di dalam kapal tersebut yang terdiri dari 666 orang serta 52 kapal.
+            </p>
+            <blockquote class="my-8 pl-6 border-l-4 border-emerald-500 font-serif italic text-slate-800 text-lg sm:text-xl leading-relaxed">
+                "Seluruh penumpang dan awak kapal yang berjumlah 718 orang dipastikan dalam kondisi aman,"
+                <footer class="font-sans not-italic text-sm font-semibold text-slate-600 mt-2">
+                    — Deden Ridwansah, Kepala Kantor Basarnas Lampung
+                </footer>
+            </blockquote>
+            <p class="mb-6">
+                Deden mengatakan, tidak ada penumpang maupun awak kapal yang berada dalam kondisi membahayakan. Seluruhnya dipastikan selamat hingga kapal bersandar.
+            </p>
+            <p class="mb-12 font-serif italic text-slate-700 text-lg">
+                "Alhamdulillah semua penumpang dan kru selamat," ujarnya.
+            </p>
+
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ocean-900 mb-6 leading-snug pt-6 border-t border-slate-200">
+                Polisi Lakukan Penyelidikan
+            </h2>
+            <p class="mb-6">
+                Sementara itu, pihak kepolisian bersama instansi kemaritiman terkait langsung melakukan penyelidikan guna memastikan penyebab pasti melencengnya kapal dari alur pelayaran.
+            </p>
+            <p class="mb-6">
+                Kepala Kepolisian Sektor Kawasan Pelabuhan (KSKP) Bakauheni AKP Terang Ginting menjelaskan dugaan awal penyebab kejadian ini murni akibat cuaca ekstrem.
+            </p>
+            <blockquote class="my-8 pl-6 border-l-4 border-sky-500 font-serif italic text-slate-800 text-lg sm:text-xl leading-relaxed">
+                <p class="mb-4">
+                    “Kami berkoordinasi dengan pihak KSOP dan juga ASDP serta seluruh instansi yang menangani peristiwa ini untuk melakukan bukti penyebabnya. Dugaan awal ini karena cuaca,”
+                </p>
+                <p class="mb-0">
+                    "Informasi dari kapten kapal sementara pada saat peristiwa terjadi berbarengan dengan kondisi angin dan arus yang tinggi dimana kapal dibawa keluar jalur pelayaran. Tentu penyelidikan secara mendalam akan terus dilakukan, mohon bersabar saat ini masih bekerja,"
+                </p>
+                <footer class="font-sans not-italic text-sm font-semibold text-slate-600 mt-3">
+                    — AKP Terang Ginting, Kepala KSKP Bakauheni
+                </footer>
+            </blockquote>
+        </article>
+
+        <!-- SECTION: CERITA PENUMPANG (Dark Atmospheric Contrast) -->
+        <section class="bg-ocean-950 text-slate-100 py-16 sm:py-20 px-6 sm:px-8">
+            <article class="editorial-column text-[17px] sm:text-[18px]">
+                <h2 class="font-serif text-2xl sm:text-3xl font-bold text-white mb-6 leading-snug">
+                    Cerita Penumpang Saat Kapal Karam
+                </h2>
+                <p class="mb-6 text-slate-200">
+                    Karamnya KMP Tribuana I ini meninggalkan cerita bagi salah satu penumpang kapal yakni, Yuda warga Lampung yang hendak ke Jakarta.
+                </p>
+                <p class="mb-6 text-slate-200">
+                    Yuda mengaku trauma saat melihat anak-anak hingga ibu-ibu berteriak histeris. Rasa traumanya pun bertambah ketika penumpang menggenakan pelampung darurat.
+                </p>
+
+                <div class="my-8 p-6 sm:p-8 rounded-xl bg-ocean-900 border border-slate-700/80 space-y-4 font-serif italic text-slate-100 text-lg leading-relaxed">
+                    <p>
+                        "Trauma tadi lihat penumpang di dalam apalagi ibu-ibu, perempuan, anak kecil pada teriak, tambah bikin panik,"
+                    </p>
+                    <p>
+                        "Jadi tadi pada pakai pelampung safety kan, itu belum ada konfirmasi dari pihak di kapal, tapi inisiatif setiap penumpang harus memakai pelampung, gimana gawat darurat, ketika suatu kejadian gitu aja,"
+                    </p>
+                    <div class="font-sans not-italic text-xs sm:text-sm text-amber-400 font-semibold pt-2">
+                        — Yuda, penumpang asal Lampung tujuan Jakarta
+                    </div>
+                </div>
+
+                <!-- Foto 3: Kondisi penumpang mengenakan pelampung -->
+                <figure class="my-10">
+                    <img
+                        src="kondisi penumpang KMP Tribuana I saat kapal kandas (Foto Istimewa).jpg"
+                        alt="Kondisi penumpang KMP Tribuana I mengenakan pelampung saat kapal kandas"
+                        class="w-full h-auto rounded-xl shadow-2xl border border-slate-700/80 object-cover"
+                        onerror="this.onerror=null;this.src='https://placehold.co/1200x675/1e293b/f8fafc?text=Kondisi+Penumpang+KMP+Tribuana+I';"
+                    />
+                    <figcaption class="mt-2.5 text-xs sm:text-sm text-slate-400 leading-relaxed">
+                        Kondisi penumpang di dalam ruang tunggu KMP Tribuana I yang mengenakan pelampung keselamatan saat kapal kandas. <span class="text-slate-500">(Foto: Istimewa)</span>
+                    </figcaption>
+                </figure>
+            </article>
+        </section>
+
+        <!-- SECTION: ASDP MINTA MAAF -->
+        <article class="px-6 sm:px-8 py-16 sm:py-20 editorial-column text-[17px] sm:text-[18px] text-slate-800">
+            <h2 class="font-serif text-2xl sm:text-3xl font-bold text-ocean-900 mb-6 leading-snug">
+                ASDP Minta Maaf
+            </h2>
+            <p class="mb-6">
+                Setelah kejadian itu, General Manager ASDP Cabang Bakauheni Partogi Tamba menyampaikan permohonan maaf atas ketidaknyamanan tersebut.
+            </p>
+
+            <!-- Foto 4: Kondisi KMP Tribuana I dan tim ASDP -->
+            <figure class="my-10">
+                <img
+                    src="Kondisi KMP Tribuana I yang kandas di Bakauheni (Foto IstimewaASDP).jpg"
+                    alt="Kondisi KMP Tribuana I yang kandas di Bakauheni dipantau tim ASDP"
+                    class="w-full h-auto rounded-xl shadow-lg border border-slate-200 object-cover"
+                    onerror="this.onerror=null;this.src='https://placehold.co/1200x675/0c2438/f8fafc?text=Tim+ASDP+Memantau+KMP+Tribuana+I';"
+                />
+                <figcaption class="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    Petugas gabungan dan tim ASDP Cabang Bakauheni meninjau langsung lambung KMP Tribuana I yang kandas di perairan Bakauheni. <span class="text-slate-500">(Foto: Istimewa/ASDP)</span>
+                </figcaption>
+            </figure>
+                </footer>
+            </blockquote>
+        </article>
+    </main>
+
+    <!-- SUSUNAN REDAKSI (Menyesuaikan contoh gambar kedua) -->
+    <section class="bg-[#f3ede0] py-16 sm:py-20 px-5 sm:px-8 border-t border-amber-900/10">
+        <div class="max-w-3xl mx-auto text-center">
+            <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm px-6 py-10 sm:px-12 sm:py-12">
+                <div class="font-sans font-extrabold text-3xl sm:text-4xl text-slate-900 tracking-tight mb-6">
+                    detikSumbagsel
+                </div>
+                <div class="text-amber-700 font-extrabold text-sm sm:text-base tracking-[0.26em] uppercase mb-4">
+                    Redaksi
+                </div>
+                <div class="text-sm sm:text-base text-slate-700 leading-relaxed mb-4">
+                    <span class="font-bold text-slate-900">Baringin Parlindungan Lumban Gaol</span> (Kepala Redaksi)
+                </div>
+                <p class="text-sm sm:text-base text-slate-700 leading-relaxed max-w-2xl mx-auto">
+                    Dwi Apriani, Candra Setia Budi, A Reiza Pahlevi, Welly, Irawan, Melati Putri Ariska, Rio Roma Dhoni
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="bg-ocean-950 text-slate-400 text-xs sm:text-sm py-10 px-6 border-t border-slate-800">
+        <div class="max-w-4xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>Laporan Investigasi Interaktif &mdash; Peristiwa KMP Tribuana 1 (27 Desember 2026)</div>
+            <button id="btn-top" type="button" class="text-amber-400 hover:text-amber-300 font-semibold transition-colors">
+                Kembali ke Atas &uarr;
+            </button>
+        </div>
+    </footer>
+
+    <script>
+        /* =========================================================
+         * 1. READING PROGRESS BAR & SCROLL TO TOP
+         * ========================================================= */
+        const progressBar = document.getElementById('reading-progress');
+        window.addEventListener('scroll', () => {
+            const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+            const scrolled = docHeight > 0 ? (window.scrollY / docHeight) * 100 : 0;
+            progressBar.style.width = `${scrolled}%`;
+        }, { passive: true });
+
+        document.getElementById('btn-top').addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        /* =========================================================
+         * 2. INTERACTIVE BAR CHART (NON-SCROLLYTELLING)
+         * ========================================================= */
+        const chartData = {
+            durasi: [
+                {
+                    label: 'Lepas Sandar ke Panggilan Darurat',
+                    time: '00.30 – 00.40 WIB',
+                    value: 10,
+                    unit: 'menit',
+                    color: '#38bdf8',
+                    note: 'Selang waktu dari KMP Tribuana 1 bertolak dari Dermaga 4 hingga panggilan darurat diterima Kantor Basarnas Lampung.'
+                },
+                {
+                    label: 'Panggilan Darurat ke Tim RIB 02 Tiba',
+                    time: '00.40 – 05.58 WIB',
+                    value: 318,
+                    unit: 'menit',
+                    color: '#f59e0b',
+                    note: 'Rentang waktu respons dan koordinasi lapangan hingga RIB 02 Lampung tiba di titik lokasi pada 05.58 WIB.'
+                },
+                {
+                    label: 'Koordinasi hingga Manuver Mundur Mandiri',
+                    time: '05.58 – 07.13 WIB',
+                    value: 75,
+                    unit: 'menit',
+                    color: '#ef4444',
+                    note: 'Proses upaya penarikan dan koordinasi sebelum awak mengambil langkah taktis manuver mundur secara mandiri.'
+                },
+                {
+                    label: 'Lepas Karang hingga Sandar Aman Dermaga 4',
+                    time: '07.13 – 08.13 WIB',
+                    value: 60,
+                    unit: 'menit',
+                    color: '#10b981',
+                    note: 'Kapal bergerak perlahan kembali menuju dermaga dan berhasil sandar aman di Dermaga 4 Pelabuhan Bakauheni.'
+                }
+            ],
+            jiwa: [
+                {
+                    label: 'Total Jiwa di Atas Kapal',
+                    time: 'Manifest Basarnas Lampung',
+                    value: 718,
+                    unit: 'orang',
+                    color: '#f59e0b',
+                    note: 'Seluruhnya dipastikan selamat hingga kapal bersandar di Dermaga 4.'
+                },
+                {
+                    label: 'Komponen 1 (disebutkan 666 orang)',
+                    time: 'Keterangan Deden Ridwansah',
+                    value: 666,
+                    unit: 'orang',
+                    color: '#38bdf8',
+                    note: 'Angka rinci pertama dari total 718 orang yang dilaporkan Kepala Kantor Basarnas Lampung.'
+                },
+                {
+                    label: 'Komponen 2 (tertulis 52 kapal)',
+                    time: 'Keterangan Deden Ridwansah',
+                    value: 52,
+                    unit: 'unit/kru',
+                    color: '#10b981',
+                    note: 'Angka pelengkap dalam naskah yang menggenapi total 718 jiwa di atas kapal.'
+                }
+            ]
+        };
+
+        const chartArea = document.getElementById('bar-chart-area');
+        const tooltip = document.getElementById('chart-tooltip');
+        const tooltipTitle = document.getElementById('tooltip-title');
+        const tooltipBody = document.getElementById('tooltip-body');
+
+        function renderBarChart(mode) {
+            const items = chartData[mode];
+            const maxVal = Math.max(...items.map(i => i.value));
+            chartArea.innerHTML = '';
+
+            items.forEach((item, idx) => {
+                const pct = Math.max(4, (item.value / maxVal) * 100);
+                const row = document.createElement('div');
+                row.className = 'group cursor-pointer';
+                row.innerHTML = `
+                    <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1.5">
+                        <span class="text-sm sm:text-base font-semibold text-slate-100 group-hover:text-amber-400 transition-colors">${item.label}</span>
+                        <span class="text-xs sm:text-sm font-bold text-slate-200 tabular-nums">${item.value} ${item.unit}</span>
+                    </div>
+                    <div class="text-xs text-slate-400 mb-2">${item.time}</div>
+                    <div class="w-full h-8 bg-slate-800/80 rounded-lg overflow-hidden p-1 border border-slate-700/60">
+                        <div class="bar-fill h-full rounded-md" style="width: 0%; background-color: ${item.color};" data-target="${pct}"></div>
+                    </div>
+                `;
+
+                const showTip = (e) => {
+                    tooltipTitle.textContent = `${item.label} (${item.value} ${item.unit})`;
+                    tooltipBody.textContent = item.note;
+                    tooltip.style.opacity = '1';
+                    const x = (e.touches ? e.touches[0].clientX : e.clientX) + 14;
+                    const y = (e.touches ? e.touches[0].clientY : e.clientY) + 14;
+                    tooltip.style.left = Math.min(x, window.innerWidth - 290) + 'px';
+                    tooltip.style.top = Math.min(y, window.innerHeight - 120) + 'px';
+                };
+                const hideTip = () => { tooltip.style.opacity = '0'; };
+
+                row.addEventListener('mousemove', showTip);
+                row.addEventListener('mouseenter', showTip);
+                row.addEventListener('mouseleave', hideTip);
+                row.addEventListener('touchstart', showTip, { passive: true });
+                row.addEventListener('touchend', hideTip, { passive: true });
+
+                chartArea.appendChild(row);
+
+                // Animate bar smoothly after mount
+                requestAnimationFrame(() => {
+                    setTimeout(() => {
+                        const fill = row.querySelector('.bar-fill');
+                        if (fill) fill.style.width = `${pct}%`;
+                    }, 60 + idx * 70);
+                });
+            });
+        }
+
+        const tabDurasi = document.getElementById('tab-durasi');
+        const tabJiwa = document.getElementById('tab-jiwa');
+
+        tabDurasi.addEventListener('click', () => {
+            tabDurasi.className = 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-md bg-amber-500 text-slate-950 transition-colors';
+            tabJiwa.className = 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-md text-slate-300 hover:text-white transition-colors';
+            renderBarChart('durasi');
+        });
+
+        tabJiwa.addEventListener('click', () => {
+            tabJiwa.className = 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-md bg-amber-500 text-slate-950 transition-colors';
+            tabDurasi.className = 'px-4 py-2 text-xs sm:text-sm font-semibold rounded-md text-slate-300 hover:text-white transition-colors';
+            renderBarChart('jiwa');
+        });
+
+        renderBarChart('durasi');
+
+        /* =========================================================
+         * 3. LEAFLET SCROLLYTELLING MAP (BAKAUHENI - PULAU KELAPA)
+         * ========================================================= */
+        let map, satLayer, osmLayer, routeLine, vesselMarker;
+
+        const coords = {
+            dermaga4: [-5.8705, 105.7519],
+            dermaga3: [-5.8712, 105.7532],
+            driftMid: [-5.8738, 105.7565],
+            pulauKelapa: [-5.8768, 105.7595],
+            merakDir: [-5.8840, 105.7750]
+        };
+
+        const stepsConfig = [
+            { center: coords.dermaga4, zoom: 16, markerPos: coords.dermaga4, status: 'normal', layer: 'sat' },
+            { center: coords.driftMid, zoom: 15, markerPos: coords.driftMid, status: 'normal', layer: 'sat' },
+            { center: coords.pulauKelapa, zoom: 16, markerPos: coords.pulauKelapa, status: 'danger', layer: 'sat' },
+            { center: coords.pulauKelapa, zoom: 15, markerPos: coords.pulauKelapa, status: 'danger', layer: 'osm' },
+            { center: coords.dermaga4, zoom: 16, markerPos: coords.dermaga4, status: 'safe', layer: 'sat' }
+        ];
+
+        function initMap() {
+            try {
+                map = L.map('map', {
+                    center: coords.dermaga4,
+                    zoom: 15,
+                    scrollWheelZoom: false,
+                    zoomControl: true
+                });
+
+                // Open-source Esri World Imagery (Satellite) without API key
+                satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                    attribution: 'Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics',
+                    maxZoom: 18
+                });
+
+                // Open-source OpenStreetMap without API key
+                osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; OpenStreetMap contributors',
+                    maxZoom: 19
+                });
+
+                satLayer.addTo(map);
+
+                // Fallback detection if tile fails to load
+                satLayer.on('tileerror', () => {
+                    document.getElementById('map-fallback-note').classList.remove('hidden');
+                });
+
+                // Reference route line (Dermaga 4 -> Drift -> Pulau Kelapa -> Return)
+                routeLine = L.polyline([
+                    coords.dermaga4,
+                    coords.driftMid,
+                    coords.pulauKelapa
+                ], {
+                    color: '#f59e0b',
+                    weight: 3.5,
+                    dashArray: '8, 8',
+                    opacity: 0.9
+                }).addTo(map);
+
+                // Permanent location markers
+                L.circleMarker(coords.dermaga4, {
+                    radius: 7, color: '#ffffff', fillColor: '#10b981', fillOpacity: 0.9, weight: 2
+                }).addTo(map).bindTooltip('Dermaga 4 Bakauheni', { permanent: false });
+
+                L.circleMarker(coords.dermaga3, {
+                    radius: 6, color: '#ffffff', fillColor: '#38bdf8', fillOpacity: 0.9, weight: 2
+                }).addTo(map).bindTooltip('Dermaga 3 Bakauheni', { permanent: false });
+
+                L.circleMarker(coords.pulauKelapa, {
+                    radius: 9, color: '#fecaca', fillColor: '#ef4444', fillOpacity: 0.6, weight: 2
+                }).addTo(map).bindTooltip('Terumbu Karang Pulau Kelapa (Lokasi Kandas)', { permanent: false });
+
+                // Moving vessel pulse marker
+                const createIcon = (status) => {
+                    const cls = status === 'danger' ? 'pulse-marker danger' : (status === 'safe' ? 'pulse-marker safe' : 'pulse-marker');
+                    return L.divIcon({
+                        className: 'custom-vessel-icon',
+                        html: `<div class="${cls}"></div>`,
+                        iconSize: [18, 18],
+                        iconAnchor: [9, 9]
+                    });
+                };
+
+                vesselMarker = L.marker(coords.dermaga4, { icon: createIcon('normal') }).addTo(map);
+
+                // Layer switcher buttons
+                const btnSat = document.getElementById('btn-layer-sat');
+                const btnOsm = document.getElementById('btn-layer-osm');
+
+                const setLayer = (type) => {
+                    if (type === 'sat') {
+                        if (map.hasLayer(osmLayer)) map.removeLayer(osmLayer);
+                        if (!map.hasLayer(satLayer)) satLayer.addTo(map);
+                        btnSat.className = 'px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 shadow-lg transition-colors';
+                        btnOsm.className = 'px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900/85 text-slate-100 border border-slate-600 hover:bg-slate-800 shadow-lg transition-colors';
+                    } else {
+                        if (map.hasLayer(satLayer)) map.removeLayer(satLayer);
+                        if (!map.hasLayer(osmLayer)) osmLayer.addTo(map);
+                        btnOsm.className = 'px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 shadow-lg transition-colors';
+                        btnSat.className = 'px-3.5 py-2 text-xs font-semibold rounded-lg bg-slate-900/85 text-slate-100 border border-slate-600 hover:bg-slate-800 shadow-lg transition-colors';
+                    }
+                };
+
+                btnSat.addEventListener('click', () => setLayer('sat'));
+                btnOsm.addEventListener('click', () => setLayer('osm'));
+
+                // IntersectionObserver for Scrollytelling Steps
+                const stepCards = document.querySelectorAll('.step-card');
+                const observer = new IntersectionObserver((entries) => {
+                    entries.forEach(entry => {
+                        if (entry.isIntersecting) {
+                            const stepIdx = parseInt(entry.target.getAttribute('data-step'), 10);
+                            stepCards.forEach(c => c.classList.remove('is-active'));
+                            entry.target.classList.add('is-active');
+
+                            const cfg = stepsConfig[stepIdx];
+                            if (cfg && map) {
+                                map.flyTo(cfg.center, cfg.zoom, { duration: 1.1 });
+                                vesselMarker.setLatLng(cfg.markerPos);
+                                vesselMarker.setIcon(createIcon(cfg.status));
+                                setLayer(cfg.layer);
+                            }
+                        }
+                    });
+                }, { threshold: 0.55 });
+
+                stepCards.forEach(card => observer.observe(card));
+            } catch (err) {
+                console.error('Map initialization failed:', err);
+                document.getElementById('map-fallback-note').classList.remove('hidden');
+            }
+        }
+
+        window.addEventListener('load', initMap);
+    </script>
+</body>
+</html>
